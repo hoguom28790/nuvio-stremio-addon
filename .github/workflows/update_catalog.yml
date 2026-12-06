@@ -5,6 +5,10 @@ on:
     - cron: '0 */6 * * *'  # Tự động chạy định kỳ mỗi 6 tiếng
   workflow_dispatch:       # Cho phép bấm nút "Run workflow" để chạy ngay lập tức
     inputs:
+      probe_media_url:
+        description: 'Optional: a media URL whose first KB is fetched hop by hop (read-only report)'
+        required: false
+        default: ''
       probe_urls:
         description: 'Optional: space-separated URLs to look at (read-only report)'
         required: false
@@ -37,6 +41,13 @@ jobs:
         env:
           PROBE_URLS: ${{ github.event.inputs.probe_urls }}
         run: node scripts/probe_site.js $PROBE_URLS
+
+      - name: Fetch the first KB of a media URL (read-only report)
+        if: github.event.inputs.probe_media_url != ''
+        continue-on-error: true
+        env:
+          PROBE_MEDIA_URL: ${{ github.event.inputs.probe_media_url }}
+        run: node scripts/probe_media.js "$PROBE_MEDIA_URL" https://javtiful.com/
 
       - name: Run JavHD Catalog Updater
         run: node scripts/update_javhd.js
