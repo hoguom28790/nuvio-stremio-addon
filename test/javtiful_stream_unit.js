@@ -74,5 +74,19 @@ const cache = require('../src/utils/cache');
     assert.strictEqual(streams.length, 1);
     assert.deepStrictEqual(calls.filter(c => c.method === 'POST').map(c => c.url), ['https://javtiful.com/playback/token=0aa11bb22', 'https://javtiful.com/playback/token=ff00ee11']);
 
+    // with an edge host the stream is the edge's MP4 URL; the edge resolves the best source (and cookie) when it is played
+    cache.clear(); calls.length = 0; mode = 'ok';
+    streams = await j.getStream('javtiful:115304:hikr-082', 'movie', 'w.dev');
+    assert.deepStrictEqual(streams.map(s => s.url), ['https://w.dev/javtiful/play/115304/hikr-082.mp4']);
+    assert.ok(streams[0].title.includes('720p'));
+    const media = await j.resolveMedia('115304', 'hikr-082');
+    assert.strictEqual(media.src, 'https://javtiful.com/vi/media/video/115304/720p?expires=1&signature=b');
+    assert.strictEqual(media.pageUrl, 'https://javtiful.com/vi/video/115304/hikr-082');
+    assert.strictEqual(media.cookie, 'front_locale=vi; front_locale=vi');
+    assert.strictEqual(await j.resolveMedia('../x', 'hikr-082'), null);
+    cache.clear(); mode = 'none';
+    assert.deepStrictEqual(await j.getStream('javtiful:115304:hikr-082', 'movie', 'w.dev'), []);
+    assert.strictEqual(await j.resolveMedia('115304', 'hikr-082'), null);
+
     console.log('javtiful_stream_unit: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

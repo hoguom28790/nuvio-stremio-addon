@@ -228,9 +228,9 @@ builder.defineStreamHandler(async ({ type, id, config = {} }) => {
         } else if (id.startsWith('fs1:')) {
             streams = await fs1.getStream(id);
         } else if (id.startsWith('javtiful:')) {
-            streams = await javtiful.getStream(id);
+            streams = await javtiful.getStream(id, type, config.host);
         } else if (id.startsWith('hohoj:')) {
-            streams = await hohoj.getStream(id);
+            streams = await hohoj.getStream(id, type, config.host);
         } else if (id.startsWith('sexmup:')) {
             streams = await sexmup.getStream(id, type, config.host);
         } else if (id.startsWith('javhay:')) {

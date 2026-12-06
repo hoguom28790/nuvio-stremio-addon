@@ -9,6 +9,7 @@ const sexmup = require('./scrapers/sexmup');
 const javhay = require('./scrapers/javhay');
 const vlxxai = require('./scrapers/vlxxai');
 const heoav = require('./scrapers/heoav');
+const hohoj = require('./scrapers/hohoj');
 const vsphim = require('./scrapers/vsphim');
 const javtiful = require('./scrapers/javtiful');
 const kkphim = require('./scrapers/kkphim');
@@ -890,6 +891,44 @@ export default {
             } catch (e) {
                 return new Response(JSON.stringify({ target, error: e.message }), { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
             }
+        }
+
+        // Javtiful: the edge asks the site for a fresh playback link and streams the MP4 (the link is tied to the asker)
+        if (pathname.startsWith('/javtiful/play/')) {
+            const m = pathname.match(/^\/javtiful\/play\/(\d+)\/([A-Za-z0-9_-]+)\.mp4$/);
+            if (!m) return new Response('Bad request', { status: 400, headers: CORS_HEADERS });
+            try {
+                const media = await javtiful.resolveMedia(m[1], m[2]);
+                if (!media) return new Response('Video not available', { status: 404, headers: CORS_HEADERS });
+                const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': media.pageUrl };
+                if (media.cookie) headers['Cookie'] = media.cookie;
+                const range = request.headers.get('Range');
+                if (range) headers['Range'] = range;
+                const upstream = await fetch(media.src, { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, redirect: 'follow' });
+                if (!upstream.ok && upstream.status !== 206) return new Response(`Upstream error: ${upstream.status}`, { status: upstream.status === 416 ? 416 : 502, headers: CORS_HEADERS });
+                const out = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges', 'Content-Type': upstream.headers.get('content-type') && /video|octet/.test(upstream.headers.get('content-type')) ? upstream.headers.get('content-type') : 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+                for (const h of ['content-length', 'content-range']) { const v = upstream.headers.get(h); if (v) out[h] = v; }
+                return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
+            } catch (err) {
+                return new Response(`Javtiful error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+
+        // HoHoJ: playlist served through the edge (the video CDN may be unreachable from some networks) + segment pass-through
+        if (pathname.startsWith('/hohoj/play/')) {
+            const m = pathname.match(/^\/hohoj\/play\/(\d+)\.m3u8$/);
+            if (!m) return new Response('Bad request', { status: 400, headers: CORS_HEADERS });
+            try {
+                const body = await hohoj.getM3u8(m[1], url.origin);
+                return new Response(body, { headers: { ...CORS_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' } });
+            } catch (err) {
+                return new Response(`HoHoJ playlist error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+        if (pathname === '/hohoj/segment.ts') {
+            const target = url.searchParams.get('u') || '';
+            if (!hohoj.allowedMedia(target)) return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
+            return handleSegmentProxy(target, 'https://hohoj.tv/');
         }
 
         // VSPhim: cover proxy, rewritten playlist (CORS + .ts-ending URLs) and segment pass-through

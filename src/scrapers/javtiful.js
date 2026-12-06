@@ -245,42 +245,62 @@ async function requestPlayback(pb, pageUrl, cookie) {
     return sources.filter(s => s && s.src).map(s => ({ ...s, src: absUrl(s.src) }));
 }
 
+function edgeBaseOf(host) {
+    if (!host) return '';
+    const edgeHost = !host.includes('onrender.com') ? host : ((typeof process !== 'undefined' && process.env && process.env.CF_HOST) || 'hophimaddon.hophim-4g6qbubt.workers.dev');
+    return edgeHost.includes('://') ? edgeHost : `https://${edgeHost}`;
+}
+
 /**
- * Sources of a movie: the playback endpoint (current site), or `playerSources` / <source> tags in the page (old site).
- * The signed MP4 link lives an hour, so the stream is cached for 10 minutes only. It answers 302 to a presigned R2 URL (no
- * Referer needed) that the player follows by itself: no Worker bandwidth.
+ * Sources of a movie, signed for whoever asks: the page (with its cookies), then the playback endpoint (current site) or
+ * `playerSources` / <source> tags in the page (old site). Best quality first. Also returns what a download needs
+ * (page URL, cookie header) because the playback links can be tied to the client that asked.
  */
-async function getStream(id) {
+async function fetchSources(vid, slug) {
+    const pageUrl = `${BASE_URL}/${LANG}/video/${vid}/${encodeURIComponent(slug)}`;
+    const res = await fetch(pageUrl, { headers: { 'User-Agent': USER_AGENT, 'Referer': `${BASE_URL}/` } });
+    const html = await res.text();
+    const cookie = cookieHeader(res);
+    let sources = parseSources(html).map(s => ({ ...s, src: absUrl(s.src) }));
+    if (!sources.length) {
+        const pb = parsePlayback(html);
+        if (pb) sources = await requestPlayback(pb, pageUrl, cookie);
+    }
+    sources.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
+    const h1 = (html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1];
+    return { sources, pageUrl, cookie, title: decode(h1) || String(slug).toUpperCase() };
+}
+
+/**
+ * The stream is the edge's own MP4 URL (/javtiful/play/<id>/<slug>.mp4): the edge asks the site for a fresh link and
+ * streams the video (with Range, so seeking works). The link the site hands out cannot be reused by another client
+ * (HTTP 403 when a device or another request tries it), so the device never sees it. Without an edge host the site's
+ * link itself is returned (old behaviour).
+ */
+async function getStream(id, type, host) {
     const p = parseId(id);
     if (!p) return [];
-    const cacheKey = `javtiful:stream:${p.vid}`;
+    const edge = edgeBaseOf(host);
+    const cacheKey = `javtiful:stream:${p.vid}:${edge}`;
     const cached = cache.get(cacheKey);
     if (cached) return cached;
 
     try {
-        const pageUrl = `${BASE_URL}/${LANG}/video/${p.vid}/${encodeURIComponent(p.slug)}`;
-        const res = await fetch(pageUrl, { headers: { 'User-Agent': USER_AGENT, 'Referer': `${BASE_URL}/` } });
-        const html = await res.text();
-
-        let sources = parseSources(html).map(s => ({ ...s, src: absUrl(s.src) }));
-        if (!sources.length) {
-            const pb = parsePlayback(html);
-            if (pb) sources = await requestPlayback(pb, pageUrl, cookieHeader(res));
-        }
-        sources.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
+        const { sources, title } = await fetchSources(p.vid, p.slug);
         if (!sources.length) return [];
-
-        const h1 = (html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1];
-        const title = decode(h1) || p.slug.toUpperCase();
-        const streams = sources.map((s) => ({
-            name: `🔞 Javtiful [${s.size ? `${s.size}p ` : ''}MP4]`,
-            title: `${title}\n⚡ Phát trực tiếp từ CDN • Không qua máy chủ`,
-            url: s.src,
-            behaviorHints: {
-                notWebReady: false,
-                bingeGroup: `javtiful-${s.size || 'mp4'}`
-            }
-        }));
+        const streams = edge
+            ? [{
+                name: '🔞 Javtiful [MP4]',
+                title: `${title}\n📡 Phát qua Cloudflare Edge${sources[0].size ? ` • tới ${sources[0].size}p` : ''}`,
+                url: `${edge}/javtiful/play/${p.vid}/${encodeURIComponent(p.slug)}.mp4`,
+                behaviorHints: { notWebReady: false, bingeGroup: 'javtiful-edge' }
+            }]
+            : sources.map((s) => ({
+                name: `🔞 Javtiful [${s.size ? `${s.size}p ` : ''}MP4]`,
+                title: `${title}\n⚡ Phát trực tiếp từ CDN • Không qua máy chủ`,
+                url: s.src,
+                behaviorHints: { notWebReady: false, bingeGroup: `javtiful-${s.size || 'mp4'}` }
+            }));
         cache.set(cacheKey, streams, 600);
         return streams;
     } catch (err) {
@@ -289,4 +309,11 @@ async function getStream(id) {
     }
 }
 
-module.exports = { getCatalog, getMeta, getStream, parseList, parseSources, parsePlayback, GENRE_MAP };
+/** What the edge needs to download the best source of a movie right now: { src, pageUrl, cookie } or null. */
+async function resolveMedia(vid, slug) {
+    if (!/^\d+$/.test(String(vid)) || !/^[A-Za-z0-9_-]+$/.test(String(slug))) return null;
+    const { sources, pageUrl, cookie } = await fetchSources(vid, slug);
+    return sources.length ? { src: sources[0].src, pageUrl, cookie, size: sources[0].size } : null;
+}
+
+module.exports = { getCatalog, getMeta, getStream, resolveMedia, parseList, parseSources, parsePlayback, GENRE_MAP };
