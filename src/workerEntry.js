@@ -1754,7 +1754,7 @@ export default {
             const brief = async (u, headers = { 'User-Agent': 'Mozilla/5.0' }) => {
                 const r = await fetch(u, { headers, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const t = await r.text();
-                return { status: r.status, len: t.length, head: t.slice(0, 200).replace(/\s+/g, ' ') };
+                return { status: r.status, len: t.length, head: t.slice(0, 200).replace(/\s+/g, ' '), ...(headers['X-Body'] ? {} : { body: t.length < 6000 ? t.replace(/\s+/g, ' ').slice(0, 1800) : undefined }) };
             };
             let item = null;
             await probe('api', async () => {
@@ -1783,6 +1783,7 @@ export default {
                 await probe('helvidFromWorker', () => brief(diag.mirrorStream.url, { 'User-Agent': 'Mozilla/5.0', ...ph }));
                 await probe('helvidNoHeaders', () => brief(diag.mirrorStream.url, { 'User-Agent': 'Mozilla/5.0' }));
             }
+            if (ep && ep.link_embed) await probe('apiEmbed', () => brief(ep.link_embed));
             if (slug) {
                 await probe('embedCom', () => brief(`https://upload18.com/play/index/${slug}`));
                 await probe('embedOrg', () => brief(`https://upload18.org/play/index/${slug}`));
