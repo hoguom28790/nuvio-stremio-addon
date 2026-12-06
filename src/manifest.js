@@ -373,13 +373,75 @@ const javhayCatalogs = [
     }
 ];
 
-const adultCatalogs = [...hentaizCatalogs, ...javhdCatalogs, ...vlxxCatalogs, ...avdbCatalogs, ...fs1Catalogs, ...javtifulCatalogs, ...hohojCatalogs, ...sexmupCatalogs, ...javhayCatalogs];
+const vlxxaiGenres = [
+    "Mới Cập Nhật",
+    "Đã Hoàn Thành",
+    "Đang Cập Nhật",
+    "Trùng Sinh",
+    "Học Đường",
+    "Loạn Luân",
+    "Xuyên Không",
+    "Hiện Đại",
+    "Công Sở",
+    "Cổ Trang",
+    "Hệ Thống",
+    "Tu Tiên",
+    "Ngoại Tình",
+    "Hấp Dẫn"
+];
+
+const vlxxaiCatalogs = [
+    {
+        type: "series",
+        id: "vlxxai-series",
+        name: "VLXX AI",
+        extra: [
+            { name: "search", isRequired: false },
+            { name: "skip", isRequired: false },
+            { name: "genre", isRequired: false, options: vlxxaiGenres }
+        ]
+    }
+];
+
+const heoavGenres = [
+    "Phim Mới",
+    "Xem Nhiều",
+    "Thích Nhiều",
+    "Điểm Cao",
+    "Hay Nhất Tuần",
+    "Không Che",
+    "Jav Việt Sub",
+    "Jav Không Che Việt Sub",
+    "Loạn Luân",
+    "Ngoại Tình",
+    "Vú To",
+    "Mông To",
+    "Tập Thể",
+    "Gái Xinh",
+    "Milf",
+    "Bố Chồng Nàng Dâu"
+];
+
+const heoavCatalogs = [
+    {
+        type: "movie",
+        id: "heoav-movie",
+        name: "HeoAV",
+        extra: [
+            { name: "search", isRequired: false },
+            { name: "skip", isRequired: false },
+            { name: "genre", isRequired: false, options: heoavGenres }
+        ]
+    }
+];
+
+const adultCatalogs = [...hentaizCatalogs, ...javhdCatalogs, ...vlxxCatalogs, ...avdbCatalogs, ...fs1Catalogs, ...javtifulCatalogs, ...hohojCatalogs, ...sexmupCatalogs, ...javhayCatalogs, ...vlxxaiCatalogs, ...heoavCatalogs];
 const allCatalogs = [...filteredCatalogs, ...adultCatalogs];
-const allPrefixes = ["tt", "kkphim:", "vsmov:", "hentaiz:", "javhd:", "vlxx:", "avdb:", "fs1:", "javtiful:", "hohoj:", "sexmup:", "javhay:"];
+const allPrefixes = ["tt", "kkphim:", "vsmov:", "hentaiz:", "javhd:", "vlxx:", "avdb:", "fs1:", "javtiful:", "hohoj:", "sexmup:", "javhay:", "vlxxai:", "heoav:"];
 
 const baseManifest = {
     id: "org.hophim.stremio",
-    version: "1.4.5",
+    version: "1.4.9",
     name: "Hồ Phim",
     description: "Tổng hợp phim Vietsub & Thuyết minh lồng tiếng từ KKPhim, VSMOV",
     logo: "https://raw.githubusercontent.com/hoguom28790/nuvio-stremio-addon/master/logo.png",
