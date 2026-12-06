@@ -1784,6 +1784,17 @@ export default {
                 await probe('helvidNoHeaders', () => brief(diag.mirrorStream.url, { 'User-Agent': 'Mozilla/5.0' }));
             }
             if (ep && ep.link_embed) await probe('apiEmbed', () => brief(ep.link_embed));
+            if (ep && ep.link_embed) await probe('innerEmbed', async () => {
+                // the wrapper page names the real player page in its iframe; read that page the way a browser would (Referer = wrapper)
+                const w = await (await fetch(ep.link_embed, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined })).text();
+                const inner = (w.match(/<iframe[^>]+src="([^"]+)"/) || [])[1];
+                if (!inner) return { error: 'no iframe in the wrapper' };
+                const innerUrl = inner.replace(/&amp;/g, '&');
+                const r = await fetch(innerUrl, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': new URL(ep.link_embed).origin + '/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+                const t = await r.text();
+                const m3u8s = [...new Set((t.match(/https?:[^"'\s<>]+\.m3u8[^"'\s<>]*/g) || []).map(x => x.replace(/\\\//g, '/')))].slice(0, 3).map(x => x.replace(/([?&][^=]+=)[^&]{10,}/g, '$1…'));
+                return { innerHost: new URL(innerUrl).host, status: r.status, len: t.length, challenge: /Just a moment|challenge-platform/i.test(t), m3u8s, jsonM3u8: (t.match(/"m3u8"\s*:\s*"([^"]{0,60})/) || [])[1], head: t.slice(0, 300).replace(/\s+/g, ' ') };
+            });
             if (slug) {
                 await probe('embedCom', () => brief(`https://upload18.com/play/index/${slug}`));
                 await probe('embedOrg', () => brief(`https://upload18.org/play/index/${slug}`));
