@@ -893,6 +893,37 @@ export default {
             }
         }
 
+        // Javtiful media diagnostics: the sources the site hands out and how its media link answers different headers
+        if (pathname === '/javtiful/media-probe') {
+            const vid = (url.searchParams.get('vid') || '116808').replace(/\D/g, '');
+            const slug = (url.searchParams.get('slug') || 'fsdss-948-reducing-mosaic').replace(/[^A-Za-z0-9_-]/g, '');
+            const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+            const out = { vid, slug };
+            try {
+                const { sources, pageUrl, cookie } = await javtiful.fetchSources(vid, slug);
+                out.cookieNames = String(cookie).split('; ').map(c => c.split('=')[0]);
+                out.sources = sources.map(s => JSON.parse(JSON.stringify(s, (k, v) => (typeof v === 'string' && v.length > 200 ? v.slice(0, 200) + '…(' + v.length + ')' : v))));
+                const src = sources[0] && sources[0].src;
+                out.tries = {};
+                if (src) {
+                    const attempt = async (name, headers, init = {}) => {
+                        try {
+                            const r = await fetch(src, { headers: { 'User-Agent': UA, ...headers }, redirect: 'manual', ...init, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                            const loc = r.headers.get('location');
+                            const b = new Uint8Array(await r.arrayBuffer());
+                            out.tries[name] = { status: r.status, type: r.headers.get('content-type'), length: r.headers.get('content-length'), range: r.headers.get('content-range'), locationHost: loc ? new URL(loc, src).host : undefined, first12: [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(' '), text: r.status >= 400 ? new TextDecoder().decode(b.slice(0, 120)) : undefined };
+                        } catch (e) { out.tries[name] = { error: e.message }; }
+                    };
+                    await attempt('plain', {});
+                    await attempt('referer', { Referer: pageUrl });
+                    await attempt('referer+cookie', { Referer: pageUrl, Cookie: cookie });
+                    await attempt('referer+cookie+range', { Referer: pageUrl, Cookie: cookie, Range: 'bytes=0-1023' });
+                    await attempt('video-headers', { Referer: pageUrl, Cookie: cookie, Range: 'bytes=0-', Accept: '*/*', 'Sec-Fetch-Dest': 'video', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Site': 'same-origin' });
+                }
+            } catch (e) { out.error = e.message; }
+            return new Response(JSON.stringify(out, null, 2), { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
+        }
+
         // Javtiful: the edge asks the site for a fresh playback link and streams the MP4 (the link is tied to the asker)
         if (pathname.startsWith('/javtiful/play/')) {
             const m = pathname.match(/^\/javtiful\/play\/(\d+)\/([A-Za-z0-9_-]+)\.mp4$/);

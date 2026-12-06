@@ -316,4 +316,4 @@ async function resolveMedia(vid, slug) {
     return sources.length ? { src: sources[0].src, pageUrl, cookie, size: sources[0].size } : null;
 }
 
-module.exports = { getCatalog, getMeta, getStream, resolveMedia, parseList, parseSources, parsePlayback, GENRE_MAP };
+module.exports = { getCatalog, getMeta, getStream, resolveMedia, fetchSources, parseList, parseSources, parsePlayback, GENRE_MAP };
