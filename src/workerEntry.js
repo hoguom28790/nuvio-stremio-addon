@@ -9,6 +9,7 @@ const sexmup = require('./scrapers/sexmup');
 const javhay = require('./scrapers/javhay');
 const vlxxai = require('./scrapers/vlxxai');
 const heoav = require('./scrapers/heoav');
+const hohoj = require('./scrapers/hohoj');
 const vsphim = require('./scrapers/vsphim');
 const javtiful = require('./scrapers/javtiful');
 const kkphim = require('./scrapers/kkphim');
@@ -892,6 +893,76 @@ export default {
             }
         }
 
+        // Javtiful media diagnostics: the sources the site hands out and how its media link answers different headers
+        if (pathname === '/javtiful/media-probe') {
+            const vid = (url.searchParams.get('vid') || '116808').replace(/\D/g, '');
+            const slug = (url.searchParams.get('slug') || 'fsdss-948-reducing-mosaic').replace(/[^A-Za-z0-9_-]/g, '');
+            const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+            const out = { vid, slug };
+            try {
+                const { sources, pageUrl, cookie } = await javtiful.fetchSources(vid, slug);
+                out.cookieNames = String(cookie).split('; ').map(c => c.split('=')[0]);
+                out.sources = sources.map(s => JSON.parse(JSON.stringify(s, (k, v) => (typeof v === 'string' && v.length > 200 ? v.slice(0, 200) + '…(' + v.length + ')' : v))));
+                const src = sources[0] && sources[0].src;
+                out.tries = {};
+                if (src) {
+                    const attempt = async (name, headers, init = {}) => {
+                        try {
+                            const r = await fetch(src, { headers: { 'User-Agent': UA, ...headers }, redirect: 'manual', ...init, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                            const loc = r.headers.get('location');
+                            if (loc && name === 'referer+cookie+range') { const lu = new URL(loc, src).href; out.redirectUrlShape = lu.replace(/([?&][^=]+=)[^&]{12,}/g, '$1…'); const follow = {}; for (const [n, h] of [['noReferer', {}], ['pageReferer', { Referer: pageUrl }], ['siteReferer', { Referer: 'https://javtiful.com/' }]]) { try { const fr = await fetch(lu, { headers: { 'User-Agent': UA, Range: 'bytes=0-1023', ...h }, redirect: 'manual', signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined }); const fb = new Uint8Array(await fr.arrayBuffer()); follow[n] = { status: fr.status, type: fr.headers.get('content-type'), range: fr.headers.get('content-range'), first12: [...fb.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(' '), text: fr.status >= 400 ? new TextDecoder().decode(fb.slice(0, 100)) : undefined }; } catch (e) { follow[n] = { error: e.message }; } } out.followRedirect = follow; out.locationHost = new URL(lu).host; }
+                            const b = new Uint8Array(await r.arrayBuffer());
+                            out.tries[name] = { status: r.status, type: r.headers.get('content-type'), length: r.headers.get('content-length'), range: r.headers.get('content-range'), locationHost: loc ? new URL(loc, src).host : undefined, first12: [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(' '), text: r.status >= 400 ? new TextDecoder().decode(b.slice(0, 120)) : undefined };
+                        } catch (e) { out.tries[name] = { error: e.message }; }
+                    };
+                    await attempt('plain', {});
+                    await attempt('referer', { Referer: pageUrl });
+                    await attempt('referer+cookie', { Referer: pageUrl, Cookie: cookie });
+                    await attempt('referer+cookie+range', { Referer: pageUrl, Cookie: cookie, Range: 'bytes=0-1023' });
+                    await attempt('video-headers', { Referer: pageUrl, Cookie: cookie, Range: 'bytes=0-', Accept: '*/*', 'Sec-Fetch-Dest': 'video', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Site': 'same-origin' });
+                }
+            } catch (e) { out.error = e.message; }
+            return new Response(JSON.stringify(out, null, 2), { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
+        }
+
+        // Javtiful: the edge asks the site for a fresh playback link and streams the MP4 (the link is tied to the asker)
+        if (pathname.startsWith('/javtiful/play/')) {
+            const m = pathname.match(/^\/javtiful\/play\/(\d+)\/([A-Za-z0-9_-]+)\.mp4$/);
+            if (!m) return new Response('Bad request', { status: 400, headers: CORS_HEADERS });
+            try {
+                const media = await javtiful.resolveMedia(m[1], m[2]);
+                if (!media) return new Response('Video not available', { status: 404, headers: CORS_HEADERS });
+                const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': media.pageUrl };
+                if (media.cookie) headers['Cookie'] = media.cookie;
+                const range = request.headers.get('Range');
+                if (range) headers['Range'] = range;
+                const upstream = await fetch(media.src, { method: request.method === 'HEAD' ? 'HEAD' : 'GET', headers, redirect: 'follow' });
+                if (!upstream.ok && upstream.status !== 206) return new Response(`Upstream error: ${upstream.status}`, { status: upstream.status === 416 ? 416 : 502, headers: CORS_HEADERS });
+                const out = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges', 'Content-Type': upstream.headers.get('content-type') && /video|octet/.test(upstream.headers.get('content-type')) ? upstream.headers.get('content-type') : 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+                for (const h of ['content-length', 'content-range']) { const v = upstream.headers.get(h); if (v) out[h] = v; }
+                return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: out });
+            } catch (err) {
+                return new Response(`Javtiful error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+
+        // HoHoJ: playlist served through the edge (the video CDN may be unreachable from some networks) + segment pass-through
+        if (pathname.startsWith('/hohoj/play/')) {
+            const m = pathname.match(/^\/hohoj\/play\/(\d+)\.m3u8$/);
+            if (!m) return new Response('Bad request', { status: 400, headers: CORS_HEADERS });
+            try {
+                const body = await hohoj.getM3u8(m[1], url.origin);
+                return new Response(body, { headers: { ...CORS_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' } });
+            } catch (err) {
+                return new Response(`HoHoJ playlist error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+        if (pathname === '/hohoj/segment.ts') {
+            const target = url.searchParams.get('u') || '';
+            if (!hohoj.allowedMedia(target)) return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
+            return handleSegmentProxy(target, 'https://hohoj.tv/');
+        }
+
         // VSPhim: cover proxy, rewritten playlist (CORS + .ts-ending URLs) and segment pass-through
         if (pathname.startsWith('/vsphim/poster/')) {
             const rel = pathname.replace('/vsphim/poster/', '');
@@ -1683,7 +1754,7 @@ export default {
             const brief = async (u, headers = { 'User-Agent': 'Mozilla/5.0' }) => {
                 const r = await fetch(u, { headers, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                 const t = await r.text();
-                return { status: r.status, len: t.length, head: t.slice(0, 200).replace(/\s+/g, ' ') };
+                return { status: r.status, len: t.length, head: t.slice(0, 200).replace(/\s+/g, ' '), ...(headers['X-Body'] ? {} : { body: t.length < 6000 ? t.replace(/\s+/g, ' ').slice(0, 1800) : undefined }) };
             };
             let item = null;
             await probe('api', async () => {
@@ -1712,6 +1783,18 @@ export default {
                 await probe('helvidFromWorker', () => brief(diag.mirrorStream.url, { 'User-Agent': 'Mozilla/5.0', ...ph }));
                 await probe('helvidNoHeaders', () => brief(diag.mirrorStream.url, { 'User-Agent': 'Mozilla/5.0' }));
             }
+            if (ep && ep.link_embed) await probe('apiEmbed', () => brief(ep.link_embed));
+            if (ep && ep.link_embed) await probe('innerEmbed', async () => {
+                // the wrapper page names the real player page in its iframe; read that page the way a browser would (Referer = wrapper)
+                const w = await (await fetch(ep.link_embed, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined })).text();
+                const inner = (w.match(/<iframe[^>]+src="([^"]+)"/) || [])[1];
+                if (!inner) return { error: 'no iframe in the wrapper' };
+                const innerUrl = inner.replace(/&amp;/g, '&');
+                const r = await fetch(innerUrl, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': new URL(ep.link_embed).origin + '/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+                const t = await r.text();
+                const m3u8s = [...new Set((t.match(/https?:[^"'\s<>]+\.m3u8[^"'\s<>]*/g) || []).map(x => x.replace(/\\\//g, '/')))].slice(0, 3).map(x => x.replace(/([?&][^=]+=)[^&]{10,}/g, '$1…'));
+                return { innerHost: new URL(innerUrl).host, status: r.status, len: t.length, challenge: /Just a moment|challenge-platform/i.test(t), m3u8s, jsonM3u8: (t.match(/"m3u8"\s*:\s*"([^"]{0,60})/) || [])[1], head: t.slice(0, 300).replace(/\s+/g, ' ') };
+            });
             if (slug) {
                 await probe('embedCom', () => brief(`https://upload18.com/play/index/${slug}`));
                 await probe('embedOrg', () => brief(`https://upload18.org/play/index/${slug}`));

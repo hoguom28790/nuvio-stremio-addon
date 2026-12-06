@@ -171,28 +171,49 @@ async function getMeta(type, id, host) {
     }
 }
 
+const MEDIA_HOST_RE = /(^|\.)ggjav\.com$/i; // hosts the playlists/segments live on (the Worker route is not an open proxy)
+
+function allowedMedia(u) {
+    try { const x = new URL(u); return x.protocol === 'https:' && MEDIA_HOST_RE.test(x.hostname); } catch (e) { return false; }
+}
+
+function edgeBaseOf(host) {
+    if (!host) return '';
+    const edgeHost = !host.includes('onrender.com') ? host : ((typeof process !== 'undefined' && process.env && process.env.CF_HOST) || 'hophimaddon.hophim-4g6qbubt.workers.dev');
+    return edgeHost.includes('://') ? edgeHost : `https://${edgeHost}`;
+}
+
+/** The /embed page holds `var videoSrc = ".../index.m3u8"`: a plain HLS playlist on the site's CDN (null when missing). */
+async function resolveSource(vid) {
+    const html = await fetchHtml(`/embed?id=${vid}`, { Referer: `${BASE_URL}/video?id=${vid}` });
+    const m = html.match(/var\s+videoSrc\s*=\s*["']([^"']+)["']/);
+    const t = html.match(/<title>([\s\S]*?)<\/title>/i);
+    return {
+        src: m ? m[1] : null,
+        title: decode(t ? t[1] : '').replace(/\s*HoHoJ\.TV Player.*$/i, '') || `HoHoJ ${vid}`
+    };
+}
+
 /**
- * The /embed page holds `var videoSrc = ".../index.m3u8"`: a plain HLS playlist on the site's CDN. Playlist and segments
- * answer without Referer, with CORS `*` and absolute segment URLs, so the player pulls them straight from the CDN
- * (works on Nuvio Web too) and the Worker only serves this tiny lookup.
+ * Stream of a movie. The playlist/segments come from the site's video CDN (ggjav.com), which some networks cannot reach
+ * (posters, served through the edge, load while the video does not), so with an edge host the stream is the edge's own
+ * playlist (/hohoj/play/<id>.m3u8: browser CORS, `.ts`-ending segment URLs); without one it is the CDN playlist itself.
  */
-async function getStream(id) {
+async function getStream(id, type, host) {
     const vid = parseId(id);
     if (!vid) return [];
-    const cacheKey = `hohoj:stream:${vid}`;
+    const edge = edgeBaseOf(host);
+    const cacheKey = `hohoj:stream:${vid}:${edge}`;
     const cached = cache.get(cacheKey);
     if (cached) return cached;
 
     try {
-        const html = await fetchHtml(`/embed?id=${vid}`, { Referer: `${BASE_URL}/video?id=${vid}` });
-        const m = html.match(/var\s+videoSrc\s*=\s*["']([^"']+)["']/);
-        if (!m) return [];
-        const t = html.match(/<title>([\s\S]*?)<\/title>/i);
-        const title = decode(t ? t[1] : '').replace(/\s*HoHoJ\.TV Player.*$/i, '') || `HoHoJ ${vid}`;
+        const { src, title } = await resolveSource(vid);
+        if (!src) return [];
         const streams = [{
             name: '🔞 HoHoJ [HLS]',
-            title: `${title}\n⚡ Phát trực tiếp từ CDN • Không qua máy chủ`,
-            url: m[1],
+            title: edge ? `${title}\n📡 Phát qua Cloudflare Edge` : `${title}\n⚡ Phát trực tiếp từ CDN`,
+            url: edge ? `${edge}/hohoj/play/${vid}.m3u8` : src,
             behaviorHints: { notWebReady: false, bingeGroup: 'hohoj-hls' }
         }];
         cache.set(cacheKey, streams, 1800);
@@ -203,4 +224,54 @@ async function getStream(id) {
     }
 }
 
-module.exports = { getCatalog, getMeta, getStream, parseList, GENRE_MAP };
+/** Every media URI of a playlist goes through the edge (host-checked), each URL ending in .ts. */
+function rewritePlaylist(text, baseUrl, edge) {
+    if (!/^#EXTM3U/.test(String(text || '').trim())) return null;
+    const wrap = (ref) => {
+        let u;
+        try { u = new URL(ref, baseUrl).href; } catch (e) { return null; }
+        return allowedMedia(u) ? `${edge}/hohoj/segment.ts?u=${encodeURIComponent(u)}&f=seg.ts` : null;
+    };
+    const out = [];
+    for (const line of String(text).split(/\r?\n/)) {
+        const t = line.trim();
+        if (!t) continue;
+        if (t.startsWith('#')) { out.push(t.replace(/URI="([^"]+)"/g, (m, u) => { const w = wrap(u); return w ? `URI="${w}"` : m; })); continue; }
+        const w = wrap(t);
+        if (w) out.push(w);
+    }
+    return out.join('\n') + '\n';
+}
+
+async function getM3u8(vid, host) {
+    if (!/^\d+$/.test(String(vid))) throw new Error('bad id');
+    const edge = edgeBaseOf(host);
+    if (!edge) throw new Error('edge host required');
+    const { src } = await resolveSource(vid);
+    if (!src || !allowedMedia(src)) throw new Error('video not available');
+    const get = async (u) => {
+        const res = await client.get(u, { responseType: 'text', transformResponse: [d => d], headers: { Referer: `${BASE_URL}/` } });
+        return typeof res.data === 'string' ? res.data : '';
+    };
+    let text = await get(src);
+    let base = src;
+    if (/#EXT-X-STREAM-INF/.test(text) && !/#EXTINF/.test(text)) { // master playlist: the best variant
+        const lines = text.split(/\r?\n/).map(l => l.trim());
+        let best = null, bw = -1;
+        lines.forEach((l, i) => {
+            if (!l.startsWith('#EXT-X-STREAM-INF')) return;
+            const b = parseInt((l.match(/BANDWIDTH=(\d+)/) || [])[1] || '0', 10);
+            const next = lines.slice(i + 1).find(x => x && !x.startsWith('#'));
+            if (next && b > bw) { bw = b; best = next; }
+        });
+        if (!best) throw new Error('video not available');
+        base = new URL(best, src).href;
+        if (!allowedMedia(base)) throw new Error('video not available');
+        text = await get(base);
+    }
+    const body = rewritePlaylist(text, base, edge);
+    if (!body || !/#EXTINF/.test(body)) throw new Error('video not available');
+    return body;
+}
+
+module.exports = { getCatalog, getMeta, getStream, getM3u8, rewritePlaylist, allowedMedia, parseList, GENRE_MAP };

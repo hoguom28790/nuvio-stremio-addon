@@ -226,43 +226,18 @@ async function getStream(id, type, host = 'hophimaddon.hophim-4g6qbubt.workers.d
             }
         }
 
-        // Stream 1: Cloudflare Edge Proxy (Hỗ trợ 100% Stremio Web và mọi trình duyệt)
-        streams.push({
-            name: `🛡️ [Proxy Edge] AVDB • ${typeName}`,
-            title: `${item.name || item.movie_code}\n🛡️ Luồng Qua Cloudflare Edge (Hỗ trợ 100% Stremio Web & Mọi Thiết Bị)`,
-            url: `${hostBase}/avdb/stream/${encodeURIComponent(slug)}.m3u8${item.id ? `?id=${encodeURIComponent(item.id)}` : ''}`,
-            behaviorHints: {
-                notWebReady: false,
-                bingeGroup: `avdb-proxy-${slug}`
-            }
-        });
-
-        // Stream 2: Luồng VIP CDN Trực Tiếp từ 18plusok (Hỗ trợ proxyHeaders cho Stremio App, Android TV)
-        try {
-            const s0 = await fetchMirrorStream(item.id || rawId);
-            if (s0) {
-                streams.push({
-                    name: `⚡ [VIP Direct CDN] AVDB • ${typeName}`,
-                    title: `${item.name || item.movie_code}\n⚡ Luồng Trực Tiếp VIP CDN (Direct Helvid) • Nhanh & Mượt`,
-                    url: s0.url,
-                    behaviorHints: {
-                        notWebReady: false,
-                        bingeGroup: `avdb-vip-${slug}`,
-                        proxyHeaders: s0.behaviorHints?.proxyHeaders || {
-                            request: {
-                                'Referer': 'https://upload18.org/',
-                                'User-Agent': USER_AGENT
-                            }
-                        }
-                    }
-                });
-            }
-        } catch (eExt) {}
-
-        // The Proxy Edge stream pulls every helvid segment through Render (helvid refuses Cloudflare IPs), which costs
-        // Render bandwidth. Apps that honour proxyHeaders (Android TV, Stremio/Nuvio apps) play VIP Direct with zero
-        // server bandwidth -> list it first; browsers fall back to Proxy Edge.
-        streams.sort((a, b) => Number(/VIP Direct|Direct m3u8/.test(b.name)) - Number(/VIP Direct|Direct m3u8/.test(a.name)));
+        // AVDB's API names no playlist: `episodes...link_embed` is a player page meant to be embedded in a browser (the page
+        // wraps a signed player that answers "Access denied" to anything but a browser, and its playlist tokens are tied to the
+        // viewer's IP). So the supported way is to open the site's own player: an `externalUrl` stream.
+        const embeds = Object.values(item.episodes?.server_data || {}).map(e => e && e.link_embed).filter(u => /^https:\/\//.test(u || ''));
+        for (const embed of [...new Set(embeds)]) {
+            streams.push({
+                name: `🌐 AVDB • ${typeName}`,
+                title: `${item.name || item.movie_code}\n🌐 Mở trình phát của AVDB trong trình duyệt`,
+                externalUrl: embed,
+                behaviorHints: { bingeGroup: `avdb-embed-${slug}` }
+            });
+        }
 
         return streams;
     } catch (err) {
