@@ -12,6 +12,7 @@ const hohoj = require('./scrapers/hohoj');
 const sexmup = require('./scrapers/sexmup');
 const vlxxai = require('./scrapers/vlxxai');
 const heoav = require('./scrapers/heoav');
+const vsphim = require('./scrapers/vsphim');
 const javhay = require('./scrapers/javhay');
 const avdb = require('./scrapers/avdb');
 const imdb = require('./scrapers/imdb');
@@ -111,6 +112,10 @@ builder.defineCatalogHandler(async ({ type, id, extra = {}, config = {} }) => {
             return { metas: await heoav.getCatalog(id, type, extra, config.host) };
         }
 
+        if (id.startsWith('vsphim-') && isSourceEnabled('vsphim', config)) {
+            return { metas: await vsphim.getCatalog(id, type, extra, config.host) };
+        }
+
         if (id.startsWith('avdb-') && (isSourceEnabled('avdb', config) || isSourceEnabled(id.replace('-', '_'), config))) {
             return { metas: await avdb.getCatalog(id, type, extra) };
         }
@@ -180,6 +185,10 @@ builder.defineMetaHandler(async ({ type, id, config = {} }) => {
             const meta = await heoav.getMeta(type, id, config.host);
             if (meta) return { meta };
         }
+        if (id.startsWith('vsphim:')) {
+            const meta = await vsphim.getMeta(type, id, config.host);
+            if (meta) return { meta };
+        }
     } catch (e) {
         console.error(`[Meta Error] ID: ${id}:`, e.message);
     }
@@ -226,6 +235,8 @@ builder.defineStreamHandler(async ({ type, id, config = {} }) => {
             streams = await sexmup.getStream(id, type, config.host);
         } else if (id.startsWith('javhay:')) {
             streams = await javhay.getStream(id, type, config.host);
+        } else if (id.startsWith('vsphim:')) {
+            streams = await vsphim.getStream(id, type, config.host);
         } else if (id.startsWith('heoav:')) {
             streams = await heoav.getStream(id, type, config.host);
         } else if (id.startsWith('vlxxai:')) {

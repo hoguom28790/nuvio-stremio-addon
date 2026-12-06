@@ -1,5 +1,6 @@
 const reference = require('../Reference.json');
 const vsmov = require('./scrapers/vsmov');
+const vsphim = require('./scrapers/vsphim');
 
 // Filter out tv/sports catalogs and removed sources
 const filteredCatalogs = reference.catalogs.filter(c => 
@@ -435,13 +436,26 @@ const heoavCatalogs = [
     }
 ];
 
-const adultCatalogs = [...hentaizCatalogs, ...javhdCatalogs, ...vlxxCatalogs, ...avdbCatalogs, ...fs1Catalogs, ...javtifulCatalogs, ...hohojCatalogs, ...sexmupCatalogs, ...javhayCatalogs, ...vlxxaiCatalogs, ...heoavCatalogs];
+const vsphimCatalogs = [
+    {
+        type: "movie",
+        id: "vsphim-movie",
+        name: "VSPhim",
+        extra: [
+            { name: "search", isRequired: false },
+            { name: "skip", isRequired: false },
+            { name: "genre", isRequired: false, options: vsphim.CATALOG_OPTIONS }
+        ]
+    }
+];
+
+const adultCatalogs = [...hentaizCatalogs, ...javhdCatalogs, ...vlxxCatalogs, ...avdbCatalogs, ...fs1Catalogs, ...javtifulCatalogs, ...hohojCatalogs, ...sexmupCatalogs, ...javhayCatalogs, ...vlxxaiCatalogs, ...heoavCatalogs, ...vsphimCatalogs];
 const allCatalogs = [...filteredCatalogs, ...adultCatalogs];
-const allPrefixes = ["tt", "kkphim:", "vsmov:", "hentaiz:", "javhd:", "vlxx:", "avdb:", "fs1:", "javtiful:", "hohoj:", "sexmup:", "javhay:", "vlxxai:", "heoav:"];
+const allPrefixes = ["tt", "kkphim:", "vsmov:", "hentaiz:", "javhd:", "vlxx:", "avdb:", "fs1:", "javtiful:", "hohoj:", "sexmup:", "javhay:", "vlxxai:", "heoav:", "vsphim:"];
 
 const baseManifest = {
     id: "org.hophim.stremio",
-    version: "1.4.9",
+    version: "1.4.10",
     name: "Hồ Phim",
     description: "Tổng hợp phim Vietsub & Thuyết minh lồng tiếng từ KKPhim, VSMOV",
     logo: "https://raw.githubusercontent.com/hoguom28790/nuvio-stremio-addon/master/logo.png",

@@ -9,6 +9,7 @@ const sexmup = require('./scrapers/sexmup');
 const javhay = require('./scrapers/javhay');
 const vlxxai = require('./scrapers/vlxxai');
 const heoav = require('./scrapers/heoav');
+const vsphim = require('./scrapers/vsphim');
 const javtiful = require('./scrapers/javtiful');
 const kkphim = require('./scrapers/kkphim');
 const vsmov = require('./scrapers/vsmov');
@@ -889,6 +890,38 @@ export default {
             } catch (e) {
                 return new Response(JSON.stringify({ target, error: e.message }), { status: 500, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
             }
+        }
+
+        // VSPhim: cover proxy, rewritten playlist (CORS + .ts-ending URLs) and segment pass-through
+        if (pathname.startsWith('/vsphim/poster/')) {
+            const rel = pathname.replace('/vsphim/poster/', '');
+            if (!/^[A-Za-z0-9_\/.-]+\.(?:jpe?g|png|webp)$/i.test(rel) || rel.includes('..')) return new Response('Bad poster path', { status: 400, headers: CORS_HEADERS });
+            try {
+                const upstream = await fetch(`https://nguon.vsphim.com/storage/images/${rel}`, {
+                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36', 'Referer': 'https://nguon.vsphim.com/' },
+                    cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 604800, '404': 600, '500-599': 0 } }
+                });
+                const type = upstream.headers.get('content-type') || '';
+                if (!upstream.ok || !/^image\//i.test(type)) return new Response('Poster not found', { status: upstream.status === 200 ? 404 : upstream.status, headers: { ...CORS_HEADERS, 'Cache-Control': 'public, max-age=300' } });
+                return new Response(upstream.body, { headers: { ...CORS_HEADERS, 'Content-Type': type, 'Cache-Control': 'public, max-age=604800, immutable', 'CDN-Cache-Control': 'public, max-age=604800' } });
+            } catch (err) {
+                return new Response(`Poster error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+        if (pathname.startsWith('/vsphim/play/')) {
+            const m = pathname.match(/^\/vsphim\/play\/([A-Za-z0-9_-]+)\/(\d{1,3})\.m3u8$/);
+            if (!m) return new Response('Bad request', { status: 400, headers: CORS_HEADERS });
+            try {
+                const body = await vsphim.getM3u8(m[1], m[2], url.origin);
+                return new Response(body, { headers: { ...CORS_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' } });
+            } catch (err) {
+                return new Response(`VSPhim playlist error: ${err.message}`, { status: 502, headers: CORS_HEADERS });
+            }
+        }
+        if (pathname === '/vsphim/segment.ts') {
+            const target = url.searchParams.get('u') || '';
+            if (!vsphim.allowedMedia(target)) return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
+            return handleSegmentProxy(target, 'https://sv2.streamvsphim.top/');
         }
 
         // HeoAV: cover proxy, rewritten playlist (CORS + .ts-ending URLs) and segment pass-through
