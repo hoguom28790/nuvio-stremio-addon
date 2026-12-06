@@ -5,12 +5,18 @@ const j = require('../src/scrapers/javtiful');
 const PAGE = (extra) => `<html><h1>HIKR-082 Title</h1><video id="front-player" preload="none" class="front-player"></video>
 <script>window.cfg = {"commentsEndpoint":"\\/vi\\/video\\/115304\\/comments","playback":{"endpoint":"\\/vi\\/video\\/115304\\/playback","ticket":"p1.115304.0.1793540186.aaa.bbb"},"videoTitle":"x"};</script>${extra || ''}</html>`;
 
+const TOKEN_PAGE = `<html><h1>HIKR-082 Title</h1><script>window.cfg = {"playback":{"endpoint":"\\/playback\\/token=0aa11bb22"},"videoTitle":"x"};</script></html>`;
+
 const calls = [];
 let mode = 'ok';
 global.fetch = async (url, opts = {}) => {
     calls.push({ url: String(url), method: opts.method || 'GET', body: opts.body, headers: opts.headers });
     const headers = new Map([['set-cookie', 'front_locale=vi; path=/, front_locale=vi; Max-Age=100']]);
     const res = (status, body, ct) => ({ status, headers: { get: k => (k === 'set-cookie' ? headers.get('set-cookie') : ct) }, text: async () => body, json: async () => JSON.parse(body) });
+    if (String(url).includes('/playback/token=')) {
+        if (mode === 'token409' && String(url).endsWith('token=0aa11bb22')) return res(409, JSON.stringify({ success: false, renewTicket: 'ff00ee11' }), 'application/json');
+        return res(200, JSON.stringify({ success: true, sources: [{ src: '/vi/media/video/115304/720p?expires=1&signature=t', type: 'video/mp4', size: 720 }] }), 'application/json');
+    }
     if (String(url).includes('/playback')) {
         if (mode === '409' && opts.body.includes('aaa')) return res(409, JSON.stringify({ success: false, renewTicket: 'p1.115304.0.9.ccc.ddd' }), 'application/json');
         if (mode === 'none') return res(200, JSON.stringify({ success: false }), 'application/json');
@@ -19,6 +25,7 @@ global.fetch = async (url, opts = {}) => {
             { src: '/vi/media/video/115304/720p?expires=1&signature=b', type: 'video/mp4', size: 720, label: '720p', fallbackSrc: null }
         ], defaultQuality: 720 }), 'application/json');
     }
+    if (mode === 'token' || mode === 'token409') return res(200, TOKEN_PAGE, 'text/html');
     return res(200, PAGE(mode === 'legacy' ? '<script>"playerSources":[{"src":"https://fast-stream.jav.si/p/x","type":"video/mp4","size":720}]</script>' : ''), 'text/html');
 };
 
@@ -53,6 +60,19 @@ const cache = require('../src/utils/cache');
     streams = await j.getStream('javtiful:115304:hikr-082');
     assert.deepStrictEqual(streams.map(s => s.url), ['https://fast-stream.jav.si/p/x']);
     assert.ok(!calls.some(c => c.method === 'POST'));
+
+    // 2026-12: the token is in the endpoint path, empty POST body, a 409 renews the token
+    assert.deepStrictEqual(j.parsePlayback(TOKEN_PAGE), { endpoint: 'https://javtiful.com/playback/token=0aa11bb22', ticket: '' });
+    cache.clear(); calls.length = 0; mode = 'token';
+    streams = await j.getStream('javtiful:115304:hikr-082');
+    assert.deepStrictEqual(streams.map(s => s.url), ['https://javtiful.com/vi/media/video/115304/720p?expires=1&signature=t']);
+    const tp = calls.find(c => c.method === 'POST');
+    assert.strictEqual(tp.url, 'https://javtiful.com/playback/token=0aa11bb22');
+    assert.strictEqual(tp.body, undefined);
+    cache.clear(); calls.length = 0; mode = 'token409';
+    streams = await j.getStream('javtiful:115304:hikr-082');
+    assert.strictEqual(streams.length, 1);
+    assert.deepStrictEqual(calls.filter(c => c.method === 'POST').map(c => c.url), ['https://javtiful.com/playback/token=0aa11bb22', 'https://javtiful.com/playback/token=ff00ee11']);
 
     console.log('javtiful_stream_unit: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

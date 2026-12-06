@@ -67,7 +67,8 @@ function proxyPoster(src, host) {
 function parseList(html) {
     const items = [];
     const seen = new Set();
-    const blocks = String(html || '').split('class="video-item ');
+    // cards are `class="video-item"` (2026-12) or `class="video-item <more>"` (before); `video-item-title` etc. do not match
+    const blocks = String(html || '').split(/class="video-item[ "]/);
     for (const block of blocks.slice(1)) {
         const idm = block.match(/href="[^"]*video\?id=(\d+)"/);
         if (!idm || seen.has(idm[1])) continue;

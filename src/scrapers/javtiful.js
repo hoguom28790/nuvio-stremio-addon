@@ -201,14 +201,15 @@ function parseSources(html) {
 }
 
 /**
- * Since 2026-11 the page no longer lists its sources: it carries a playback ticket
- * (`"playback":{"endpoint":"/vi/video/<id>/playback","ticket":"p1...."}`) that the site's own player POSTs to the endpoint
- * (`ticket=<ticket>`, answer: {success, sources:[{src, size, label}]}; a 409 brings `renewTicket`). The ticket is part
- * of the public page, no browser-side computation is involved.
+ * Since 2026-11 the page no longer lists its sources: it carries a playback endpoint the site's own player POSTs to
+ * (answer: {success, sources:[{src, size, label}]}). Two forms: `{"endpoint":"/vi/video/<id>/playback","ticket":"p1..."}`
+ * (body `ticket=<ticket>`; a 409 brings `renewTicket`) and, since 2026-12, `{"endpoint":"/playback/token=<token>"}` with the
+ * token inside the path and an empty body (a 409 `renewTicket` becomes the new token). It is all part of the public page,
+ * no browser-side computation is involved.
  */
 function parsePlayback(html) {
-    const m = String(html || '').match(/"playback":\{"endpoint":"([^"]+)","ticket":"([^"]+)"/);
-    return m ? { endpoint: absUrl(m[1].replace(/\\\//g, '/')), ticket: m[2] } : null;
+    const m = String(html || '').match(/"playback":\{"endpoint":"([^"]+)"(?:,"ticket":"([^"]*)")?/);
+    return m ? { endpoint: absUrl(m[1].replace(/\\\//g, '/')), ticket: m[2] || '' } : null;
 }
 
 function cookieHeader(res) {
@@ -217,25 +218,29 @@ function cookieHeader(res) {
 }
 
 async function requestPlayback(pb, pageUrl, cookie) {
-    const post = async (ticket) => {
-        const res = await fetch(pb.endpoint, {
+    const post = async (endpoint, ticket) => {
+        const res = await fetch(endpoint, {
             method: 'POST',
             headers: {
                 'User-Agent': USER_AGENT,
                 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
                 'Referer': pageUrl,
                 'Origin': BASE_URL,
                 ...(cookie ? { Cookie: cookie } : {})
             },
-            body: `ticket=${encodeURIComponent(ticket)}`
+            ...(ticket ? { body: `ticket=${encodeURIComponent(ticket)}` } : {})
         });
         let json = null;
         try { json = await res.json(); } catch (e) { /* not JSON */ }
         return { status: res.status, json };
     };
-    let r = await post(pb.ticket);
-    if (r.status === 409 && r.json && r.json.renewTicket) r = await post(String(r.json.renewTicket));
+    let r = await post(pb.endpoint, pb.ticket);
+    if (r.status === 409 && r.json && r.json.renewTicket) {
+        const renew = String(r.json.renewTicket);
+        r = pb.ticket ? await post(pb.endpoint, renew) : await post(absUrl(`/playback/token=${encodeURIComponent(renew)}`), '');
+    }
     const sources = r.json && r.json.success && Array.isArray(r.json.sources) ? r.json.sources : [];
     return sources.filter(s => s && s.src).map(s => ({ ...s, src: absUrl(s.src) }));
 }
