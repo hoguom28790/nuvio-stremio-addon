@@ -36,7 +36,7 @@ jobs:
       - name: Probe the JavHD mirror (read-only report)
         continue-on-error: true
         env:
-          JAVHD_BASE: https://javhdz.page
+          JAVHD_BASE: https://javhdz.shop
         run: node scripts/probe_javhd.js
 
       - name: Look at the given pages (read-only report)
