@@ -1,6 +1,6 @@
 // Read-only probe of a JavHD mirror from this machine (GitHub Actions): list page, one movie page, its playlist and first
-// segment. Prints a short report; changes nothing. JAVHD_BASE=https://javhdz.page node scripts/probe_javhd.js
-const BASE = (process.env.JAVHD_BASE || 'https://javhdz.page').replace(/\/$/, '');
+// segment. Prints a short report; changes nothing. JAVHD_BASE=https://javhdz.shop node scripts/probe_javhd.js
+const BASE = (process.env.JAVHD_BASE || 'https://javhdz.shop').replace(/\/$/, '');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 async function get(url, headers = {}) {
