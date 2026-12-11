@@ -48,7 +48,7 @@ const SOURCES = [
         name: 'sexmup', size: 16, mod: '../src/scrapers/sexmup',
         call: (m, skip) => m.getCatalog('sexmup-movie', 'movie', { skip, genre: 'Hiếp Dâm' }, 'w.dev'),
         match: u => (u.startsWith('/phim-sex-hiep-dam/') ? num(/\/page\/(\d+)\/$/, u) || 1 : null),
-        card: i => `<li class="video-list"><a title="Title ${i}" href="https://sexmupxinh.net/phim/slug-${i}/"><img class="video-image" src="https://sexmupxinh.net/file/cover/slug-${i}.jpg"></a></li>`,
+        card: i => `<li class="video-list"><a title="Title ${i}" href="https://sexmupxinh.cc/phim/slug-${i}/"><img class="video-image" src="https://sexmupxinh.cc/file/cover/slug-${i}.jpg"></a></li>`,
         wrap: c => c
     },
     {

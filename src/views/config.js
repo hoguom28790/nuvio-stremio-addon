@@ -768,7 +768,7 @@ function renderConfigPage(host, initialConfig = {}) {
         </label>
         <label class="${sourceClass('sexmup')}">
           <input type="checkbox" name="source" value="sexmup" ${sourceChecked('sexmup')} onchange="updateUI()">
-          <span>⚡ Sex Mụp Xinh (sexmupxinh.net)</span>
+          <span>⚡ Sex Mụp Xinh (sexmupxinh.cc)</span>
         </label>
         <label class="${sourceClass('javhay')}">
           <input type="checkbox" name="source" value="javhay" ${sourceChecked('javhay')} onchange="updateUI()">

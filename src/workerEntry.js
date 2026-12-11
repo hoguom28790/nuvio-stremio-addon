@@ -484,12 +484,12 @@ export default {
         if (pathname.startsWith('/sexmup/poster/')) {
             const slug = pathname.replace('/sexmup/poster/', '').replace(/\.jpg$/i, '');
             if (!/^[A-Za-z0-9_-]+$/.test(slug)) return new Response('Bad poster path', { status: 400, headers: CORS_HEADERS });
-            const targetUrl = `https://sexmupxinh.net/file/cover/${slug}.jpg`;
+            const targetUrl = `https://sexmupxinh.cc/file/cover/${slug}.jpg`;
             try {
                 const upstream = await fetch(targetUrl, {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Referer': 'https://sexmupxinh.net/'
+                        'Referer': 'https://sexmupxinh.cc/'
                     },
                     cf: { cacheEverything: true, cacheTtl: 604800 }
                 });
@@ -526,7 +526,7 @@ export default {
             const segUrl = url.searchParams.get('url') || '';
             let segHost = '';
             try { segHost = new URL(segUrl).hostname; } catch (e) { /* invalid */ }
-            if (!/(^|\.)(sanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
+            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
                 return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
             }
             return handleSegmentProxy(segUrl, 'https://v1.sanplaystream.com/');
@@ -1530,11 +1530,11 @@ export default {
 
         // Sexmupxinh diagnostics: pid of a movie page + the /player-proxy.php answer
         if (pathname === '/sexmup/debug') {
-            const target = url.searchParams.get('url') || 'https://sexmupxinh.net/phim/tinh-vung-trom-de-me-voi-me-dam-ban-than';
+            const target = url.searchParams.get('url') || 'https://sexmupxinh.cc/phim/tinh-vung-trom-de-me-voi-me-dam-ban-than';
             const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
             const out = { target };
             try {
-                const r = await fetch(target, { headers: { 'User-Agent': UA, 'Referer': 'https://sexmupxinh.net/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                const r = await fetch(target, { headers: { 'User-Agent': UA, 'Referer': 'https://sexmupxinh.cc/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
                 const html = await r.text();
                 out.status = r.status;
                 const pidLines = html.split('\n').map(l => l.trim()).filter(l => /\bpid\b/.test(l)).map(l => l.slice(0, 300)).slice(0, 8);
@@ -1542,7 +1542,7 @@ export default {
                 const pm = html.match(/\bpid\s*=\s*['"]?([\w-]+)['"]?/) || html.match(/data-(?:pid|id)=["']([\w-]+)["']/);
                 out.pid = url.searchParams.get('pid') || (pm && pm[1]) || null;
                 if (out.pid) {
-                    const pr = await fetch(`https://sexmupxinh.net/player-proxy.php?id=${encodeURIComponent(out.pid)}&_ts=${Date.now()}`, { headers: { 'User-Agent': UA, 'Referer': target, 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                    const pr = await fetch(`https://sexmupxinh.cc/player-proxy.php?id=${encodeURIComponent(out.pid)}&_ts=${Date.now()}`, { headers: { 'User-Agent': UA, 'Referer': target, 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
                     const txt = await pr.text();
                     out.proxy = { status: pr.status, type: pr.headers.get('content-type'), len: txt.length, body: txt.slice(0, 1500) };
                 }
