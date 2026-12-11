@@ -70,8 +70,13 @@ jobs:
 
       - name: Check the live Worker
         run: |
-          sleep 5
           want=$(node -e 'const {getManifest}=require("./src/manifest");console.log(getManifest({}).version)')
-          got=$(curl -sS -m 30 "${WORKER_URL}/manifest.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')
-          echo "manifest version: expected ${want}, live ${got}"
-          [ "$want" = "$got" ]
+          got=""
+          # a new script version takes a few seconds to reach every Cloudflare location
+          for i in $(seq 1 12); do
+            got=$(curl -sS -m 30 "${WORKER_URL}/manifest.json?check=${GITHUB_RUN_ID}-${i}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).version)}catch(e){console.log("?")}})')
+            echo "manifest version: expected ${want}, live ${got} (try ${i})"
+            [ "$want" = "$got" ] && exit 0
+            sleep 5
+          done
+          exit 1

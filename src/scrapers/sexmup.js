@@ -2,7 +2,7 @@ const axios = require('axios');
 const cache = require('../utils/cache');
 const { pagedList } = require('../utils/pagedList');
 
-const BASE_URL = 'https://sexmupxinh.net';
+const BASE_URL = 'https://sexmupxinh.cc'; // sexmupxinh.net serves the same site
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const DEFAULT_PAGE_SIZE = 24;
 
@@ -203,7 +203,8 @@ async function getM3u8(slug, host) {
     return content.split('\n').map((line) => {
         const t = line.trim();
         if (!t || t.startsWith('#')) return line;
-        return `${segmentBase}?url=${encodeURIComponent(new URL(t, masterUrl).href)}`;
+        // the URL ends in .ts: FFmpeg-based players pick the demuxer from the end of the URL (the real segment is named .html)
+        return `${segmentBase}?url=${encodeURIComponent(new URL(t, masterUrl).href)}&f=seg.ts`;
     }).join('\n');
 }
 

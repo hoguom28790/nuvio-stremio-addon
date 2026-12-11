@@ -380,24 +380,24 @@ export default {
         // 4. JavHD Segment Unwrapper (Direct Cloudflare Edge streaming with PNG-header unwrapping)
         if (pathname === '/javhd/segment.ts') {
             const segUrl = url.searchParams.get('url');
-            const res = await handleSegmentProxy(segUrl, 'https://javhdz.page/');
+            const res = await handleSegmentProxy(segUrl, 'https://javhdz.shop/');
             const ref = url.searchParams.get('r');
             if (res.status < 400 || !ref) return res;
             // Signed tiktokcdn URL expired -> fresh playlist (via VN proxy) -> same segment index
             const fresh = await refreshSegmentUrl('javhd', ref, segUrl, ([slug, quality]) =>
                 javhd.getM3u8(slug, quality, host, env, { ...VN_FETCH, fresh: true }));
-            return fresh ? handleSegmentProxy(fresh, 'https://javhdz.page/') : res;
+            return fresh ? handleSegmentProxy(fresh, 'https://javhdz.shop/') : res;
         }
 
         // 4b. JavHD Poster Proxy (Edge cached with 7 days TTL, CORS enabled, bypasses ISP blocks)
         if (pathname.startsWith('/javhd/poster/')) {
             const filename = pathname.replace('/javhd/poster/', '');
-            const targetUrl = `https://javhdz.page/data/${filename}`;
+            const targetUrl = `https://javhdz.shop/data/${filename}`;
             try {
                 const upstream = await fetch(targetUrl, {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Referer': 'https://javhdz.page/'
+                        'Referer': 'https://javhdz.shop/'
                     },
                     cf: {
                         cacheEverything: true,
@@ -484,12 +484,12 @@ export default {
         if (pathname.startsWith('/sexmup/poster/')) {
             const slug = pathname.replace('/sexmup/poster/', '').replace(/\.jpg$/i, '');
             if (!/^[A-Za-z0-9_-]+$/.test(slug)) return new Response('Bad poster path', { status: 400, headers: CORS_HEADERS });
-            const targetUrl = `https://sexmupxinh.net/file/cover/${slug}.jpg`;
+            const targetUrl = `https://sexmupxinh.cc/file/cover/${slug}.jpg`;
             try {
                 const upstream = await fetch(targetUrl, {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Referer': 'https://sexmupxinh.net/'
+                        'Referer': 'https://sexmupxinh.cc/'
                     },
                     cf: { cacheEverything: true, cacheTtl: 604800 }
                 });
@@ -526,7 +526,7 @@ export default {
             const segUrl = url.searchParams.get('url') || '';
             let segHost = '';
             try { segHost = new URL(segUrl).hostname; } catch (e) { /* invalid */ }
-            if (!/(^|\.)(sanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
+            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
                 return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
             }
             return handleSegmentProxy(segUrl, 'https://v1.sanplaystream.com/');
@@ -668,7 +668,7 @@ export default {
         // JavHD diagnostics: reports each stage from the Worker (page, CDN playlist direct, VN proxies, Render)
         if (pathname === '/javhd/debug') {
             const diag = { stages: {} };
-            const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': 'https://javhdz.page/' };
+            const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': 'https://javhdz.shop/' };
             const probe = async (label, fn) => {
                 const t0 = Date.now();
                 try { diag.stages[label] = { ...(await fn()), ms: Date.now() - t0 }; }
@@ -696,7 +696,7 @@ export default {
                 const st = await javhd.getStream(`javhd:${slug}`, 'movie', host);
                 diag.streamsCount = st.length;
             }
-            await probe('page', () => brief(`https://javhdz.page/${slug}.html`));
+            await probe('page', () => brief(`https://javhdz.shop/${slug}.html`));
             if (master) {
                 await probe('cdnDirect', () => brief(master));
                 if (IS_CF_WORKER) await probe('vnProxies', async () => ({ results: await vnProbe(master, { headers: hdr }) }));
@@ -1336,7 +1336,7 @@ export default {
                 } else if (id === 'javhd') {
                     // JavHD, read with an ordinary browser User-Agent only: does the site answer it, do the posters load,
                     // does the page still carry the base64 stream (`window.atob`), does the playlist answer
-                    const base = 'https://javhdz.page';
+                    const base = 'https://javhdz.shop';
                     const get = async (u) => {
                         const r = await fetch(u, { headers: { 'User-Agent': UA, 'Referer': `${base}/`, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                         return { r, html: await r.text() };
@@ -1530,11 +1530,11 @@ export default {
 
         // Sexmupxinh diagnostics: pid of a movie page + the /player-proxy.php answer
         if (pathname === '/sexmup/debug') {
-            const target = url.searchParams.get('url') || 'https://sexmupxinh.net/phim/tinh-vung-trom-de-me-voi-me-dam-ban-than';
+            const target = url.searchParams.get('url') || 'https://sexmupxinh.cc/phim/tinh-vung-trom-de-me-voi-me-dam-ban-than';
             const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
             const out = { target };
             try {
-                const r = await fetch(target, { headers: { 'User-Agent': UA, 'Referer': 'https://sexmupxinh.net/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                const r = await fetch(target, { headers: { 'User-Agent': UA, 'Referer': 'https://sexmupxinh.cc/' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
                 const html = await r.text();
                 out.status = r.status;
                 const pidLines = html.split('\n').map(l => l.trim()).filter(l => /\bpid\b/.test(l)).map(l => l.slice(0, 300)).slice(0, 8);
@@ -1542,7 +1542,7 @@ export default {
                 const pm = html.match(/\bpid\s*=\s*['"]?([\w-]+)['"]?/) || html.match(/data-(?:pid|id)=["']([\w-]+)["']/);
                 out.pid = url.searchParams.get('pid') || (pm && pm[1]) || null;
                 if (out.pid) {
-                    const pr = await fetch(`https://sexmupxinh.net/player-proxy.php?id=${encodeURIComponent(out.pid)}&_ts=${Date.now()}`, { headers: { 'User-Agent': UA, 'Referer': target, 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+                    const pr = await fetch(`https://sexmupxinh.cc/player-proxy.php?id=${encodeURIComponent(out.pid)}&_ts=${Date.now()}`, { headers: { 'User-Agent': UA, 'Referer': target, 'X-Requested-With': 'XMLHttpRequest' }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
                     const txt = await pr.text();
                     out.proxy = { status: pr.status, type: pr.headers.get('content-type'), len: txt.length, body: txt.slice(0, 1500) };
                 }
@@ -2018,7 +2018,7 @@ export default {
         }
 
         if (pathname === '/debug/test-render') {
-            const target = url.searchParams.get('url') || 'https://javhdz.page/';
+            const target = url.searchParams.get('url') || 'https://javhdz.shop/';
             const customReferer = url.searchParams.get('referer');
             const customUa = url.searchParams.get('ua');
             const customOrigin = url.searchParams.get('origin');

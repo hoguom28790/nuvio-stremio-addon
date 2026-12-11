@@ -2,9 +2,10 @@ const axios = require('axios');
 const cache = require('../utils/cache');
 const { pagedList } = require('../utils/pagedList');
 
-// javhdz.one moved to javhdz.page: its CDN (tiktokcdn.top) now answers 200 only to Referer https://javhdz.page/ (403 to the
+// The site moved javhdz.one -> javhdz.page -> javhdz.shop (the old names redirect): its CDN (tiktokcdn.top) answers 200 only
+// to Referer https://javhdz.shop/ (403 to the
 // old Referer or none), and /data/ covers load without a Referer
-const BASE_URL = 'https://javhdz.page';
+const BASE_URL = 'https://javhdz.shop';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const client = axios.create({
@@ -95,7 +96,7 @@ async function ensureStaticCatalog() {
 }
 
 /**
- * Cover URL: any old mirror (javhdz.one/.bz/.wtf) or relative path -> javhdz.page/data/..., which devices load directly
+ * Cover URL: any old mirror (javhdz.one/.page/.bz/.wtf) or relative path -> javhdz.shop/data/..., which devices load directly
  * (the Worker is blocked by the site, so there is no poster proxy any more).
  */
 function formatPoster(poster) {
@@ -105,10 +106,10 @@ function formatPoster(poster) {
     if (clean.startsWith('//')) clean = 'https:' + clean;
     else if (clean.startsWith('/')) clean = `${BASE_URL}${clean}`;
     else if (!clean.startsWith('http')) clean = `${BASE_URL}/${clean}`;
-    return clean.replace(/^https?:\/\/javhdz\.(?:one|bz|wtf)\//, `${BASE_URL}/`);
+    return clean.replace(/^https?:\/\/javhdz\.(?:one|page|bz|wtf)\//, `${BASE_URL}/`);
 }
 
-// Genre to URL mapping on javhdz.page
+// Genre to URL mapping on javhdz.shop
 const GENRE_MAP = {
     'Tất Cả': '/video/',
     'Mới Cập Nhật': '/video/',
@@ -208,7 +209,7 @@ async function fetchPage(targetUrl) {
 }
 
 /**
- * Get catalog movies for JavHD: live pages of javhdz.page (paged with the shared pagedList), the static catalog only as
+ * Get catalog movies for JavHD: live pages of javhdz.shop (paged with the shared pagedList), the static catalog only as
  * an offline fallback.
  */
 function staticCatalogItems(extra, host) {

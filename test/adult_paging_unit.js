@@ -48,7 +48,7 @@ const SOURCES = [
         name: 'sexmup', size: 16, mod: '../src/scrapers/sexmup',
         call: (m, skip) => m.getCatalog('sexmup-movie', 'movie', { skip, genre: 'Hiếp Dâm' }, 'w.dev'),
         match: u => (u.startsWith('/phim-sex-hiep-dam/') ? num(/\/page\/(\d+)\/$/, u) || 1 : null),
-        card: i => `<li class="video-list"><a title="Title ${i}" href="https://sexmupxinh.net/phim/slug-${i}/"><img class="video-image" src="https://sexmupxinh.net/file/cover/slug-${i}.jpg"></a></li>`,
+        card: i => `<li class="video-list"><a title="Title ${i}" href="https://sexmupxinh.cc/phim/slug-${i}/"><img class="video-image" src="https://sexmupxinh.cc/file/cover/slug-${i}.jpg"></a></li>`,
         wrap: c => c
     },
     {
@@ -90,7 +90,7 @@ const SOURCES = [
     {
         name: 'javhd', size: 24, mod: '../src/scrapers/javhd',
         call: (m, skip) => m.getCatalog('javhd-latest', 'movie', { skip }, 'w.dev'),
-        match: u => (u.startsWith('https://javhdz.page/video/') ? num(/\/page\/(\d+)\/$/, u) || 1 : null),
+        match: u => (u.startsWith('https://javhdz.shop/video/') ? num(/\/page\/(\d+)\/$/, u) || 1 : null),
         card: i => `<li class="x"><a class="movie-item" href="/slug-${i}.html" title="Title ${i}"><img data-src="/data/${i}.jpg"><span class="meta-sub">Vietsub</span></a></li>`,
         wrap: c => `<ul>${c}</ul>`
     }
