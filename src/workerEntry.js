@@ -565,6 +565,13 @@ export default {
             const slug = url.searchParams.get('slug') || '';
             if (!/^[A-Za-z0-9_-]+$/.test(slug)) return new Response('Bad slug', { status: 400, headers: CORS_HEADERS });
             try {
+                // The video CDN (tiktokcdn.com) answers Cloudflare Workers' IPs with a decoy JPEG instead of the video, so the
+                // edge cannot stream the segments. The device fetches them itself: this route only resolves the playlist
+                // (the site's player API) and redirects to it. `?proxy=1` keeps the old edge-rewritten playlist for diagnostics.
+                if (url.searchParams.get('proxy') !== '1') {
+                    const playlist = await javhay.resolvePlaylist(slug);
+                    return new Response(null, { status: 302, headers: { ...CORS_HEADERS, 'Location': playlist, 'Cache-Control': 'no-store' } });
+                }
                 const body = await javhay.getM3u8(slug, host);
                 return new Response(body, {
                     headers: { ...CORS_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' }
