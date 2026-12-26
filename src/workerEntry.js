@@ -220,6 +220,17 @@ async function handleSegmentProxy(targetUrl, referer) {
                                     }
                                 }
                                 controller.enqueue(combined.subarray(offset));
+                            } else if (combined[0] !== 0x47) {
+                                // Some CDNs put a few junk bytes (a fake header) before the MPEG-TS: drop them when the
+                                // transport-stream sync pattern follows, so strict demuxers start on a packet boundary.
+                                let offset = 0;
+                                for (let i = 1; i <= Math.min(combined.length - 376, 2048); i++) {
+                                    if (combined[i] === 0x47 && combined[i + 188] === 0x47 && combined[i + 376] === 0x47) {
+                                        offset = i;
+                                        break;
+                                    }
+                                }
+                                controller.enqueue(offset ? combined.subarray(offset) : combined);
                             } else {
                                 controller.enqueue(combined);
                             }
