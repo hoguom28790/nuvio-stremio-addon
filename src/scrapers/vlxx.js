@@ -2,8 +2,8 @@ const axios = require('axios');
 const cache = require('../utils/cache');
 const { pagedList } = require('../utils/pagedList');
 
-// vlxx.phd now redirects to vlxx.net (the lists use <img src>, no longer data-original)
-const BASE_URL = 'https://vlxx.net';
+// The site moved vlxx.phd -> vlxx.net -> vlxx.luxe (the old names redirect, which drops the POST of the player ajax; the lists use <img src>, no longer data-original)
+const BASE_URL = 'https://vlxx.luxe';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const client = axios.create({

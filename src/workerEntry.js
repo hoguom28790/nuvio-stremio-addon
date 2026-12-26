@@ -220,6 +220,17 @@ async function handleSegmentProxy(targetUrl, referer) {
                                     }
                                 }
                                 controller.enqueue(combined.subarray(offset));
+                            } else if (combined[0] !== 0x47) {
+                                // Some CDNs put a few junk bytes (a fake header) before the MPEG-TS: drop them when the
+                                // transport-stream sync pattern follows, so strict demuxers start on a packet boundary.
+                                let offset = 0;
+                                for (let i = 1; i <= Math.min(combined.length - 376, 2048); i++) {
+                                    if (combined[i] === 0x47 && combined[i + 188] === 0x47 && combined[i + 376] === 0x47) {
+                                        offset = i;
+                                        break;
+                                    }
+                                }
+                                controller.enqueue(offset ? combined.subarray(offset) : combined);
                             } else {
                                 controller.enqueue(combined);
                             }
@@ -380,24 +391,24 @@ export default {
         // 4. JavHD Segment Unwrapper (Direct Cloudflare Edge streaming with PNG-header unwrapping)
         if (pathname === '/javhd/segment.ts') {
             const segUrl = url.searchParams.get('url');
-            const res = await handleSegmentProxy(segUrl, 'https://javhdz.shop/');
+            const res = await handleSegmentProxy(segUrl, 'https://javhdz.tv/');
             const ref = url.searchParams.get('r');
             if (res.status < 400 || !ref) return res;
             // Signed tiktokcdn URL expired -> fresh playlist (via VN proxy) -> same segment index
             const fresh = await refreshSegmentUrl('javhd', ref, segUrl, ([slug, quality]) =>
                 javhd.getM3u8(slug, quality, host, env, { ...VN_FETCH, fresh: true }));
-            return fresh ? handleSegmentProxy(fresh, 'https://javhdz.shop/') : res;
+            return fresh ? handleSegmentProxy(fresh, 'https://javhdz.tv/') : res;
         }
 
         // 4b. JavHD Poster Proxy (Edge cached with 7 days TTL, CORS enabled, bypasses ISP blocks)
         if (pathname.startsWith('/javhd/poster/')) {
             const filename = pathname.replace('/javhd/poster/', '');
-            const targetUrl = `https://javhdz.shop/data/${filename}`;
+            const targetUrl = `https://javhdz.tv/data/${filename}`;
             try {
                 const upstream = await fetch(targetUrl, {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Referer': 'https://javhdz.shop/'
+                        'Referer': 'https://javhdz.tv/'
                     },
                     cf: {
                         cacheEverything: true,
@@ -526,7 +537,7 @@ export default {
             const segUrl = url.searchParams.get('url') || '';
             let segHost = '';
             try { segHost = new URL(segUrl).hostname; } catch (e) { /* invalid */ }
-            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
+            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.(com|org))$/i.test(segHost)) {
                 return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
             }
             return handleSegmentProxy(segUrl, 'https://v1.sanplaystream.com/');
@@ -565,6 +576,13 @@ export default {
             const slug = url.searchParams.get('slug') || '';
             if (!/^[A-Za-z0-9_-]+$/.test(slug)) return new Response('Bad slug', { status: 400, headers: CORS_HEADERS });
             try {
+                // The video CDN (tiktokcdn.com) answers Cloudflare Workers' IPs with a decoy JPEG instead of the video, so the
+                // edge cannot stream the segments. The device fetches them itself: this route only resolves the playlist
+                // (the site's player API) and redirects to it. `?proxy=1` keeps the old edge-rewritten playlist for diagnostics.
+                if (url.searchParams.get('proxy') !== '1') {
+                    const playlist = await javhay.resolvePlaylist(slug);
+                    return new Response(null, { status: 302, headers: { ...CORS_HEADERS, 'Location': playlist, 'Cache-Control': 'no-store' } });
+                }
                 const body = await javhay.getM3u8(slug, host);
                 return new Response(body, {
                     headers: { ...CORS_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' }
@@ -586,7 +604,7 @@ export default {
 
         // 5. VLXX Segment Unwrapper
         if (pathname === '/vlxx/segment.ts') {
-            return handleSegmentProxy(url.searchParams.get('url'), 'https://vlxx.net/');
+            return handleSegmentProxy(url.searchParams.get('url'), 'https://vlxx.luxe/');
         }
 
         // 5c. AVDB Segment Proxy
@@ -668,7 +686,7 @@ export default {
         // JavHD diagnostics: reports each stage from the Worker (page, CDN playlist direct, VN proxies, Render)
         if (pathname === '/javhd/debug') {
             const diag = { stages: {} };
-            const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': 'https://javhdz.shop/' };
+            const hdr = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Referer': 'https://javhdz.tv/' };
             const probe = async (label, fn) => {
                 const t0 = Date.now();
                 try { diag.stages[label] = { ...(await fn()), ms: Date.now() - t0 }; }
@@ -696,7 +714,7 @@ export default {
                 const st = await javhd.getStream(`javhd:${slug}`, 'movie', host);
                 diag.streamsCount = st.length;
             }
-            await probe('page', () => brief(`https://javhdz.shop/${slug}.html`));
+            await probe('page', () => brief(`https://javhdz.tv/${slug}.html`));
             if (master) {
                 await probe('cdnDirect', () => brief(master));
                 if (IS_CF_WORKER) await probe('vnProxies', async () => ({ results: await vnProbe(master, { headers: hdr }) }));
@@ -751,14 +769,14 @@ export default {
             const out = { vid, server };
             const tmo = () => (AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined);
             try {
-                const r = await fetch('https://vlxx.net/ajax.php', { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://vlxx.net/' }, body: new URLSearchParams({ vlxx_server: '1', id: vid, server }).toString(), signal: tmo() });
+                const r = await fetch('https://vlxx.luxe/ajax.php', { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://vlxx.luxe/' }, body: new URLSearchParams({ vlxx_server: '1', id: vid, server }).toString(), signal: tmo() });
                 const t = await r.text();
                 out.ajax = { status: r.status, head: t.slice(0, 500) };
                 let player = ''; try { player = JSON.parse(t).player || ''; } catch (e) { /* not json */ }
                 const embed = (player.match(/src=["']([^"']+)["']/i) || [])[1];
                 out.embed = embed || null;
                 if (embed) {
-                    const er = await fetch(embed, { headers: { 'User-Agent': UA, 'Referer': 'https://vlxx.net/' }, signal: tmo() });
+                    const er = await fetch(embed, { headers: { 'User-Agent': UA, 'Referer': 'https://vlxx.luxe/' }, signal: tmo() });
                     const et = await er.text();
                     out.embedPage = { status: er.status, length: et.length, src: (et.match(/window\.__SRC\s*=\s*(\[[\s\S]*?\]);/) || [])[1], head: et.slice(0, 200) };
                     let file = ''; try { file = JSON.parse(out.embedPage.src)[0].file; } catch (e) { /* no src */ }
@@ -1336,7 +1354,7 @@ export default {
                 } else if (id === 'javhd') {
                     // JavHD, read with an ordinary browser User-Agent only: does the site answer it, do the posters load,
                     // does the page still carry the base64 stream (`window.atob`), does the playlist answer
-                    const base = 'https://javhdz.shop';
+                    const base = 'https://javhdz.tv';
                     const get = async (u) => {
                         const r = await fetch(u, { headers: { 'User-Agent': UA, 'Referer': `${base}/`, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
                         return { r, html: await r.text() };
@@ -2018,7 +2036,7 @@ export default {
         }
 
         if (pathname === '/debug/test-render') {
-            const target = url.searchParams.get('url') || 'https://javhdz.shop/';
+            const target = url.searchParams.get('url') || 'https://javhdz.tv/';
             const customReferer = url.searchParams.get('referer');
             const customUa = url.searchParams.get('ua');
             const customOrigin = url.searchParams.get('origin');

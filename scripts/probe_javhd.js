@@ -1,6 +1,6 @@
 // Read-only probe of a JavHD mirror from this machine (GitHub Actions): list page, one movie page, its playlist and first
-// segment. Prints a short report; changes nothing. JAVHD_BASE=https://javhdz.shop node scripts/probe_javhd.js
-const BASE = (process.env.JAVHD_BASE || 'https://javhdz.shop').replace(/\/$/, '');
+// segment. Prints a short report; changes nothing. JAVHD_BASE=https://javhdz.tv node scripts/probe_javhd.js
+const BASE = (process.env.JAVHD_BASE || 'https://javhdz.tv').replace(/\/$/, '');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 async function get(url, headers = {}) {
@@ -43,7 +43,7 @@ const line = (k, v) => console.log(`${k}: ${typeof v === 'string' ? v : JSON.str
                 const su = new URL(segRef, /#EXT-X-STREAM-INF/.test(p.text) ? u : stream).href;
                 const s = await fetch(su, { headers: { 'User-Agent': UA, ...(ref ? { Referer: ref } : {}), Range: 'bytes=0-511' }, signal: AbortSignal.timeout(15000) });
                 const b = new Uint8Array(await s.arrayBuffer());
-                line('  segment', { status: s.status, type: s.headers.get('content-type'), first16: [...b.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join(' ') });
+                line('  segment', { status: s.status, type: s.headers.get('content-type'), first16: [...b.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join(' '), tsSyncAt: (() => { const o = []; for (let i = 0; i + 376 < b.length && o.length < 2; i++) { if (b[i] === 0x47 && b[i + 188] === 0x47 && b[i + 376] === 0x47) o.push(i); } return o; })() });
             }
         }
     }
