@@ -43,7 +43,7 @@ const line = (k, v) => console.log(`${k}: ${typeof v === 'string' ? v : JSON.str
                 const su = new URL(segRef, /#EXT-X-STREAM-INF/.test(p.text) ? u : stream).href;
                 const s = await fetch(su, { headers: { 'User-Agent': UA, ...(ref ? { Referer: ref } : {}), Range: 'bytes=0-511' }, signal: AbortSignal.timeout(15000) });
                 const b = new Uint8Array(await s.arrayBuffer());
-                line('  segment', { status: s.status, type: s.headers.get('content-type'), first16: [...b.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join(' ') });
+                line('  segment', { status: s.status, type: s.headers.get('content-type'), first16: [...b.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join(' '), tsSyncAt: (() => { const o = []; for (let i = 0; i + 376 < b.length && o.length < 2; i++) { if (b[i] === 0x47 && b[i + 188] === 0x47 && b[i + 376] === 0x47) o.push(i); } return o; })() });
             }
         }
     }
