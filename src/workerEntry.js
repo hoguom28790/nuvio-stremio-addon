@@ -593,7 +593,7 @@ export default {
 
         // 5. VLXX Segment Unwrapper
         if (pathname === '/vlxx/segment.ts') {
-            return handleSegmentProxy(url.searchParams.get('url'), 'https://vlxx.net/');
+            return handleSegmentProxy(url.searchParams.get('url'), 'https://vlxx.luxe/');
         }
 
         // 5c. AVDB Segment Proxy
@@ -758,14 +758,14 @@ export default {
             const out = { vid, server };
             const tmo = () => (AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined);
             try {
-                const r = await fetch('https://vlxx.net/ajax.php', { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://vlxx.net/' }, body: new URLSearchParams({ vlxx_server: '1', id: vid, server }).toString(), signal: tmo() });
+                const r = await fetch('https://vlxx.luxe/ajax.php', { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://vlxx.luxe/' }, body: new URLSearchParams({ vlxx_server: '1', id: vid, server }).toString(), signal: tmo() });
                 const t = await r.text();
                 out.ajax = { status: r.status, head: t.slice(0, 500) };
                 let player = ''; try { player = JSON.parse(t).player || ''; } catch (e) { /* not json */ }
                 const embed = (player.match(/src=["']([^"']+)["']/i) || [])[1];
                 out.embed = embed || null;
                 if (embed) {
-                    const er = await fetch(embed, { headers: { 'User-Agent': UA, 'Referer': 'https://vlxx.net/' }, signal: tmo() });
+                    const er = await fetch(embed, { headers: { 'User-Agent': UA, 'Referer': 'https://vlxx.luxe/' }, signal: tmo() });
                     const et = await er.text();
                     out.embedPage = { status: er.status, length: et.length, src: (et.match(/window\.__SRC\s*=\s*(\[[\s\S]*?\]);/) || [])[1], head: et.slice(0, 200) };
                     let file = ''; try { file = JSON.parse(out.embedPage.src)[0].file; } catch (e) { /* no src */ }
