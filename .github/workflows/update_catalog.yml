@@ -5,6 +5,10 @@ on:
     - cron: '0 */6 * * *'  # Tự động chạy định kỳ mỗi 6 tiếng
   workflow_dispatch:       # Cho phép bấm nút "Run workflow" để chạy ngay lập tức
     inputs:
+      probe_media_referers:
+        description: 'Optional: space-separated Referers to try with probe_media_url (default: javtiful.com)'
+        required: false
+        default: ''
       probe_media_url:
         description: 'Optional: a media URL whose first KB is fetched hop by hop (read-only report)'
         required: false
@@ -51,7 +55,14 @@ jobs:
         continue-on-error: true
         env:
           PROBE_MEDIA_URL: ${{ github.event.inputs.probe_media_url }}
-        run: node scripts/probe_media.js "$PROBE_MEDIA_URL" https://javtiful.com/
+          PROBE_MEDIA_REFERERS: ${{ github.event.inputs.probe_media_referers }}
+        run: |
+          for ref in ${PROBE_MEDIA_REFERERS:-https://javtiful.com/}; do
+            echo "== referer: $ref"
+            node scripts/probe_media.js "$PROBE_MEDIA_URL" "$ref"
+          done
+          echo "== referer: (none)"
+          node scripts/probe_media.js "$PROBE_MEDIA_URL"
 
       - name: Javtiful flow from this machine (read-only report)
         if: github.event.inputs.probe_javtiful != ''
