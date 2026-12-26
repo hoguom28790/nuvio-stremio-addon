@@ -5,6 +5,10 @@ on:
     - cron: '0 */6 * * *'  # Tự động chạy định kỳ mỗi 6 tiếng
   workflow_dispatch:       # Cho phép bấm nút "Run workflow" để chạy ngay lập tức
     inputs:
+      audit:
+        description: 'Optional: any value audits every catalog of the live addon (read-only report); a comma list limits it to those sources'
+        required: false
+        default: ''
       probe_media_referers:
         description: 'Optional: space-separated Referers to try with probe_media_url (default: javtiful.com)'
         required: false
@@ -68,6 +72,15 @@ jobs:
         if: github.event.inputs.probe_javtiful != ''
         continue-on-error: true
         run: node scripts/probe_javtiful_flow.js
+
+      - name: Audit every catalog of the live addon (read-only report)
+        if: github.event.inputs.audit != ''
+        continue-on-error: true
+        env:
+          AUDIT_INPUT: ${{ github.event.inputs.audit }}
+        run: |
+          if [ "$AUDIT_INPUT" != "1" ] && [ "$AUDIT_INPUT" != "all" ]; then export AUDIT_ONLY="$AUDIT_INPUT"; fi
+          node scripts/audit_streams.js
 
       - name: Run JavHD Catalog Updater
         run: node scripts/update_javhd.js
