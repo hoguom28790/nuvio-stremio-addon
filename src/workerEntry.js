@@ -526,7 +526,7 @@ export default {
             const segUrl = url.searchParams.get('url') || '';
             let segHost = '';
             try { segHost = new URL(segUrl).hostname; } catch (e) { /* invalid */ }
-            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.com)$/i.test(segHost)) {
+            if (!/(^|\.)(sanstreamplay\.xyz|vnsanstreamplay\.xyz|sanplaystream\.(com|org))$/i.test(segHost)) {
                 return new Response('Segment host not allowed', { status: 403, headers: CORS_HEADERS });
             }
             return handleSegmentProxy(segUrl, 'https://v1.sanplaystream.com/');
