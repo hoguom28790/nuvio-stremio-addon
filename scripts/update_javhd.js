@@ -1,7 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const BASE_URL = 'https://javhdz.shop';
+// The site keeps changing its domain (javhdz.one -> .page -> .shop -> .tv; the old names redirect) and its video CDN only
+// answers the Referer of the CURRENT domain. Each run follows the redirect of the last known domain and records the
+// current one in src/data/javhd_site.json, which the addon reads at run time.
+const SEED_BASES = ['https://javhdz.tv', 'https://javhdz.shop', 'https://javhdz.page', 'https://javhdz.one'];
+let BASE_URL = SEED_BASES[0];
 // Movies without a stream link that are filled in per run (newest first)
 const MAX_BACKFILL_PER_RUN = 120;
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -85,7 +89,28 @@ async function scrapeDetail(slug) {
     }
 }
 
+async function detectBase(sitePath) {
+    let stored = '';
+    try { stored = JSON.parse(fs.readFileSync(sitePath, 'utf8')).base || ''; } catch (e) { /* first run */ }
+    for (const seed of [...new Set([stored, ...SEED_BASES].filter(Boolean))]) {
+        try {
+            const res = await fetch(`${seed}/video/`, { headers: { 'User-Agent': USER_AGENT }, redirect: 'follow', signal: AbortSignal.timeout(10000) });
+            const html = res.ok ? await res.text() : '';
+            if (!/movie-item/.test(html)) continue;
+            const origin = new URL(res.url).origin;
+            if (/^https:\/\/javhdz\.[a-z0-9]+$/.test(origin)) return { base: origin, stored };
+        } catch (e) { /* try the next one */ }
+    }
+    return { base: stored || SEED_BASES[0], stored };
+}
+
 async function updateCatalog() {
+    const sitePath = path.join(__dirname, '..', 'src', 'data', 'javhd_site.json');
+    const found = await detectBase(sitePath);
+    BASE_URL = found.base;
+    console.log(`Site domain: ${BASE_URL}${found.stored && found.stored !== BASE_URL ? ` (was ${found.stored})` : ''}`);
+    if (found.stored !== BASE_URL) fs.writeFileSync(sitePath, JSON.stringify({ base: BASE_URL }, null, 2) + '\n', 'utf8');
+
     const catalogPath = path.join(__dirname, '..', 'src', 'data', 'javhd_catalog.json');
     let existingMovies = [];
     if (fs.existsSync(catalogPath)) {

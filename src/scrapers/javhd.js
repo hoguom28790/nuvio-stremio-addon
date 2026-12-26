@@ -2,10 +2,13 @@ const axios = require('axios');
 const cache = require('../utils/cache');
 const { pagedList } = require('../utils/pagedList');
 
-// The site moved javhdz.one -> javhdz.page -> javhdz.shop (the old names redirect): its CDN (tiktokcdn.top) answers 200 only
-// to Referer https://javhdz.shop/ (403 to the
-// old Referer or none), and /data/ covers load without a Referer
-const BASE_URL = 'https://javhdz.shop';
+// The site keeps changing its domain (javhdz.one -> .page -> .shop -> .tv; the old names redirect) and its video CDN
+// (tiktokcdn.top) answers 200 only to the Referer of the CURRENT domain (403 to an old one or none); /data/ covers load
+// without a Referer. The GitHub Action that updates the catalog follows the redirect every 6 hours and records the current
+// domain in src/data/javhd_site.json; this module reads it (BASE_URL below is only the fallback).
+const DEFAULT_BASE_URL = 'https://javhdz.tv';
+let BASE_URL = DEFAULT_BASE_URL;
+const SITE_BASE_RE = /^https:\/\/javhdz\.[a-z0-9]+$/;
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const client = axios.create({
@@ -20,6 +23,7 @@ const client = axios.create({
 let cachedCatalog = null;
 let slugMap = null;
 
+const REMOTE_SITE_URL = 'https://raw.githubusercontent.com/hoguom28790/nuvio-stremio-addon/master/src/data/javhd_site.json';
 const REMOTE_CATALOG_URL = 'https://raw.githubusercontent.com/hoguom28790/nuvio-stremio-addon/master/src/data/javhd_catalog.json';
 
 let lastCatalogFetchTime = 0;
@@ -39,7 +43,35 @@ function initSlugMap() {
     }
 }
 
+let lastSiteFetchTime = 0;
+async function loadSiteBase() {
+    if (Date.now() - lastSiteFetchTime < CATALOG_TTL) return BASE_URL;
+    lastSiteFetchTime = Date.now();
+    let base = '';
+    if (typeof process !== 'undefined' && process.versions && process.versions.node) {
+        try {
+            const req = Function('return require')();
+            const fs = req('fs');
+            const path = req('path');
+            const dir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
+            for (const p of [path.resolve(dir, '../data/javhd_site.json'), path.join(process.cwd(), 'src', 'data', 'javhd_site.json')]) {
+                if (fs.existsSync(p)) { base = (JSON.parse(fs.readFileSync(p, 'utf8')) || {}).base || ''; break; }
+            }
+        } catch (e) { /* fall through to the remote copy */ }
+    }
+    if (!base) {
+        try {
+            const res = await axios.get(REMOTE_SITE_URL, { timeout: 8000 });
+            const d = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+            base = (d && d.base) || '';
+        } catch (e) { /* keep the current one */ }
+    }
+    if (SITE_BASE_RE.test(base)) BASE_URL = base;
+    return BASE_URL;
+}
+
 async function ensureStaticCatalog() {
+    await loadSiteBase();
     const isExpired = (Date.now() - lastCatalogFetchTime) > CATALOG_TTL;
     if (cachedCatalog && Array.isArray(cachedCatalog) && cachedCatalog.length > 0 && !isExpired) {
         return cachedCatalog;
@@ -106,7 +138,7 @@ function formatPoster(poster) {
     if (clean.startsWith('//')) clean = 'https:' + clean;
     else if (clean.startsWith('/')) clean = `${BASE_URL}${clean}`;
     else if (!clean.startsWith('http')) clean = `${BASE_URL}/${clean}`;
-    return clean.replace(/^https?:\/\/javhdz\.(?:one|page|bz|wtf)\//, `${BASE_URL}/`);
+    return clean.replace(/^https?:\/\/javhdz\.[a-z0-9]+\//, `${BASE_URL}/`);
 }
 
 // Genre to URL mapping on javhdz.shop
@@ -679,6 +711,8 @@ async function getM3u8(slug, quality = '1080', host = 'hophimaddon.hophim-4g6qbu
 }
 
 module.exports = {
+    loadSiteBase,
+    currentBase: () => BASE_URL,
     getCatalog,
     getMeta,
     getStream,
